@@ -69,6 +69,14 @@ local function setSettingsDrawer(open)
     })
 end
 
+-- A restart while the settings drawer is open must not leave the cursor stuck on screen.
+AddEventHandler('onClientResourceStop', function(name)
+    if name == GetCurrentResourceName() and settingsOpen then
+        settingsOpen = false
+        SetNuiFocus(false, false)
+    end
+end)
+
 local function addWaypoint(x, z, label)
     nextWaypointId = nextWaypointId + 1
     waypoints[#waypoints + 1] = {
