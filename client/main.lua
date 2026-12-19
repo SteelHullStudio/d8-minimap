@@ -199,7 +199,7 @@ RegisterCommand('+d8_minimap_zoomout', function()
     pushSettings()
 end, false)
 
-RegisterKeyMapping('+d8_minimap_toggle', 'Toggle minimap visibility', 'keyboard', (Config and Config.ToggleKey) or 'M')
+RegisterKeyMapping('+d8_minimap_toggle', 'Toggle minimap visibility', 'keyboard', (Config and Config.ToggleKey) or 'N')
 RegisterKeyMapping('+d8_minimap_zoomin', 'Minimap zoom in', 'keyboard', (Config and Config.ZoomInKey) or 'EQUALS')
 RegisterKeyMapping('+d8_minimap_zoomout', 'Minimap zoom out', 'keyboard', (Config and Config.ZoomOutKey) or 'MINUS')
 

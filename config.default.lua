@@ -29,7 +29,7 @@ Config = {
     PlayerSyncRadius = 180.0,
 
     -- Default keybinds.
-    ToggleKey = 'M',
+    ToggleKey = 'N',   -- M opens the world map (d8-map)
     ZoomInKey = 'EQUALS',
     ZoomOutKey = 'MINUS',
 }
