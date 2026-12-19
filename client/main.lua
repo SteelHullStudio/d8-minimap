@@ -1,0 +1,255 @@
+-- d8-minimap client controller: samples player position/heading, GetRadarVoxels footprint,
+-- Day8 blips, custom waypoints, zoom/settings, and pushes frames to the Minimal Dark Canvas HUD.
+
+local warnedMissingRadar = false
+local settingsOpen = false
+local nearbyPlayers = {}
+local waypoints = {} -- { { id, x, z, label }, ... }
+local nextWaypointId = 1
+
+local ZOOMS = { 0.75, 1.0, 1.35, 1.8 }
+local zoomIdx = 2
+
+local prefs = {
+    visible = not (Config and Config.VisibleByDefault == false),
+    shape = (Config and Config.DefaultShape) or 'square',
+    position = (Config and Config.DefaultPosition) or 'bottom-left',
+    rotate = not (Config and Config.DefaultRotate == false),
+    size = (Config and Config.DefaultSize) or 196,
+    showCompass = true,
+    showCoords = true,
+    showBlips = true,
+    showPlayers = true,
+}
+
+local function safeGetVoxels(radius)
+    local fn = rawget(_G, 'GetRadarVoxels')
+    if type(fn) ~= 'function' then
+        if not warnedMissingRadar then
+            warnedMissingRadar = true
+            print('[d8-minimap] Warning: GetRadarVoxels native not found. Terrain footprint requires Day8Core 0.7.156+.')
+        end
+        return nil
+    end
+    local ok, data = pcall(fn, radius, 1)
+    if ok and type(data) == 'table' then
+        return data
+    end
+    return nil
+end
+
+local function safeGetBlips()
+    local fn = rawget(_G, 'GetBlips')
+    if type(fn) ~= 'function' then return {} end
+    local ok, blips = pcall(fn)
+    if ok and type(blips) == 'table' then
+        return blips
+    end
+    return {}
+end
+
+local function pushSettings()
+    SendNUIMessage({
+        type = 'minimapSettings',
+        prefs = prefs,
+        zoom = ZOOMS[zoomIdx],
+        waypoints = waypoints,
+    })
+end
+
+local function setSettingsDrawer(open)
+    settingsOpen = open == true
+    SetNuiFocus(settingsOpen, settingsOpen)
+    SendNUIMessage({
+        type = 'setDrawerOpen',
+        open = settingsOpen,
+        prefs = prefs,
+        zoom = ZOOMS[zoomIdx],
+        waypoints = waypoints,
+    })
+end
+
+local function addWaypoint(x, z, label)
+    nextWaypointId = nextWaypointId + 1
+    waypoints[#waypoints + 1] = {
+        id = nextWaypointId,
+        x = math.floor(tonumber(x) or 0),
+        z = math.floor(tonumber(z) or 0),
+        label = (type(label) == 'string' and label ~= '') and label:sub(1, 24) or ('WP ' .. tostring(#waypoints + 1)),
+    }
+    pushSettings()
+end
+
+RegisterNetEvent('d8-minimap:players', function(list)
+    if type(list) == 'table' then
+        nearbyPlayers = list
+    end
+end)
+
+-- NUI Callbacks
+RegisterNUICallback('closeDrawer', function(_, cb)
+    setSettingsDrawer(false)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('updatePrefs', function(data, cb)
+    if type(data) == 'table' then
+        if data.visible ~= nil then prefs.visible = data.visible == true end
+        if data.shape == 'square' or data.shape == 'round' then prefs.shape = data.shape end
+        if data.position == 'top-left' or data.position == 'top-right' or data.position == 'bottom-left' or data.position == 'bottom-right' then
+            prefs.position = data.position
+        end
+        if data.rotate ~= nil then prefs.rotate = data.rotate == true end
+        if data.size ~= nil then prefs.size = math.max(150, math.min(280, math.floor(tonumber(data.size) or 196))) end
+        if data.showCompass ~= nil then prefs.showCompass = data.showCompass == true end
+        if data.showCoords ~= nil then prefs.showCoords = data.showCoords == true end
+        if data.showBlips ~= nil then prefs.showBlips = data.showBlips == true end
+        if data.showPlayers ~= nil then prefs.showPlayers = data.showPlayers == true end
+    end
+    pushSettings()
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('addWaypointHere', function(data, cb)
+    local ped = PlayerPedId()
+    local c = ped and GetEntityCoords(ped)
+    if c then
+        addWaypoint(c.x, c.z, data and data.label)
+    end
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('addWaypointCoord', function(data, cb)
+    if type(data) == 'table' and tonumber(data.x) and tonumber(data.z) then
+        addWaypoint(tonumber(data.x), tonumber(data.z), data.label)
+    end
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('removeWaypoint', function(data, cb)
+    local id = data and tonumber(data.id)
+    if id then
+        for i = #waypoints, 1, -1 do
+            if waypoints[i].id == id then
+                table.remove(waypoints, i)
+            end
+        end
+        pushSettings()
+    end
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('clearWaypoints', function(_, cb)
+    waypoints = {}
+    pushSettings()
+    cb({ ok = true })
+end)
+
+-- Commands & Keybinds
+RegisterCommand('minimap', function(_, args)
+    local sub = args and args[1] and args[1]:lower()
+    if sub == 'toggle' then
+        prefs.visible = not prefs.visible
+        pushSettings()
+        return
+    end
+    setSettingsDrawer(not settingsOpen)
+end, false)
+
+RegisterCommand('waypoint', function(_, args)
+    local ped = PlayerPedId()
+    local c = ped and GetEntityCoords(ped)
+    if args and args[1] == 'clear' then
+        waypoints = {}
+        pushSettings()
+        return
+    end
+    local wx = args and tonumber(args[1])
+    local wz = args and tonumber(args[2])
+    if wx and wz then
+        addWaypoint(wx, wz, args[3] or 'Waypoint')
+    elseif c then
+        addWaypoint(c.x, c.z, (args and args[1]) or 'Pin')
+    end
+end, false)
+
+RegisterCommand('+d8_minimap_toggle', function()
+    if IsNuiFocused() then return end
+    prefs.visible = not prefs.visible
+    pushSettings()
+end, false)
+
+RegisterCommand('+d8_minimap_zoomin', function()
+    if IsNuiFocused() then return end
+    zoomIdx = math.min(#ZOOMS, zoomIdx + 1)
+    pushSettings()
+end, false)
+
+RegisterCommand('+d8_minimap_zoomout', function()
+    if IsNuiFocused() then return end
+    zoomIdx = math.max(1, zoomIdx - 1)
+    pushSettings()
+end, false)
+
+RegisterKeyMapping('+d8_minimap_toggle', 'Toggle minimap visibility', 'keyboard', (Config and Config.ToggleKey) or 'M')
+RegisterKeyMapping('+d8_minimap_zoomin', 'Minimap zoom in', 'keyboard', (Config and Config.ZoomInKey) or 'EQUALS')
+RegisterKeyMapping('+d8_minimap_zoomout', 'Minimap zoom out', 'keyboard', (Config and Config.ZoomOutKey) or 'MINUS')
+
+-- Main HUD sampling loop
+CreateThread(function()
+    Wait(800)
+    pushSettings()
+    TriggerServerEvent('d8-minimap:requestPlayers')
+
+    local voxelRadius = (Config and Config.VoxelRadius) or 22
+    local frameCounter = 0
+
+    while true do
+        local interval = math.max(100, (Config and Config.RefreshIntervalMs) or 200)
+        Wait(interval)
+
+        if prefs.visible then
+            local ped = PlayerPedId()
+            local pos = ped and GetEntityCoords(ped)
+            local heading = (ped and GetEntityHeading(ped)) or 0
+
+            if pos then
+                frameCounter = frameCounter + 1
+                -- Sample voxel grid every 2nd tick to keep CPU usage ultra-low.
+                local voxels = (frameCounter % 2 == 1) and safeGetVoxels(voxelRadius) or nil
+                local blips = prefs.showBlips and safeGetBlips() or {}
+
+                SendNUIMessage({
+                    type = 'minimapTick',
+                    x = pos.x or 0,
+                    y = pos.y or 0,
+                    z = pos.z or 0,
+                    heading = heading,
+                    zoom = ZOOMS[zoomIdx],
+                    voxels = voxels,
+                    blips = blips,
+                    players = prefs.showPlayers and nearbyPlayers or {},
+                    waypoints = waypoints,
+                })
+            end
+        end
+    end
+end)
+
+exports('SetMinimapVisible', function(visible)
+    prefs.visible = visible == true
+    pushSettings()
+end)
+
+exports('AddWaypoint', function(x, z, label)
+    addWaypoint(x, z, label)
+end)
+
+exports('ClearWaypoints', function()
+    waypoints = {}
+    pushSettings()
+end)
+
+exports('OpenMinimapSettings', function()
+    setSettingsDrawer(true)
+end)

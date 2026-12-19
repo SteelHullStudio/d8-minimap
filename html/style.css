@@ -1,0 +1,290 @@
+/* DAY8 Minimal Dark theme for d8-minimap */
+:root {
+    --bg: #130f0c;
+    --panel: #1a1512;
+    --panel-alt: #241e19;
+    --deep: #0d0a08;
+    --border: #2e2620;
+    --text: #f5ebe2;
+    --muted: #a89c90;
+    --faint: #766b60;
+    --accent: #e3561a;
+    --accent-hover: #f06a2c;
+    --ok: #8fcf3c;
+    --radius: 2px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 12px;
+    user-select: none;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.hud {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.pos-top-left { top: 16px; left: 16px; }
+.pos-top-right { top: 16px; right: 16px; }
+.pos-bottom-left { bottom: 16px; left: 16px; }
+.pos-bottom-right { bottom: 16px; right: 16px; }
+
+.compass-strip,
+.coords-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    background: rgba(26, 21, 18, 0.9);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px;
+}
+
+.compass-dir {
+    color: var(--accent);
+    font-weight: 600;
+    min-width: 24px;
+}
+
+.compass-deg {
+    color: var(--text);
+}
+
+.zoom-tag {
+    color: var(--faint);
+}
+
+.coords-strip {
+    justify-content: center;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.map-frame {
+    background: rgba(13, 10, 8, 0.92);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    line-height: 0;
+}
+
+.map-frame.round {
+    border-radius: 50%;
+}
+
+#map-canvas {
+    display: block;
+}
+
+/* Settings drawer */
+.overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(13, 10, 8, 0.5);
+    z-index: 20;
+}
+
+.drawer {
+    width: 380px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+}
+
+.drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+}
+
+.icon-btn {
+    padding: 3px 7px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.section {
+    margin-bottom: 12px;
+}
+
+.label {
+    display: block;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 6px;
+}
+
+.row-between {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.mono {
+    font-family: 'Space Grotesk', sans-serif;
+    color: var(--text);
+}
+
+.btn-row {
+    display: flex;
+    gap: 6px;
+}
+
+.btn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+}
+
+.seg-btn {
+    flex: 1;
+    padding: 6px 8px;
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.seg-btn.active {
+    background: var(--panel-alt);
+    border-color: var(--accent);
+    color: var(--text);
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+}
+
+.toggles {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+}
+
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.toggle input {
+    accent-color: var(--accent);
+}
+
+.wp-add-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.text-input {
+    flex: 1;
+    padding: 6px 8px;
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+}
+
+.text-input:focus {
+    border-color: var(--accent);
+}
+
+.btn {
+    padding: 6px 10px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+.btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--text);
+}
+
+.wp-list {
+    max-height: 96px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.wp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 11px;
+}
+
+.wp-del {
+    background: none;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 10px;
+}

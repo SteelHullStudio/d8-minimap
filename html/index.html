@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>d8-minimap</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div id="minimap-hud" class="hud pos-bottom-left">
+        <div id="compass-strip" class="compass-strip">
+            <span id="compass-dir" class="compass-dir">N</span>
+            <span id="compass-deg" class="compass-deg">000&deg;</span>
+            <span id="zoom-tag" class="zoom-tag">1.0x</span>
+        </div>
+
+        <div id="map-frame" class="map-frame">
+            <canvas id="map-canvas" width="196" height="196"></canvas>
+        </div>
+
+        <div id="coords-strip" class="coords-strip">
+            <span id="coords-text">0 E, 0 N</span>
+        </div>
+    </div>
+
+    <div id="drawer-overlay" class="overlay hidden">
+        <div class="drawer">
+            <div class="drawer-header">
+                <span class="title">MINIMAP SETTINGS</span>
+                <button id="btn-close" class="icon-btn">ESC</button>
+            </div>
+
+            <div class="section">
+                <label class="label">SHAPE</label>
+                <div class="btn-row">
+                    <button class="seg-btn" data-shape="square">Square</button>
+                    <button class="seg-btn" data-shape="round">Round</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <label class="label">CORNER POSITION</label>
+                <div class="btn-grid">
+                    <button class="seg-btn" data-pos="top-left">Top Left</button>
+                    <button class="seg-btn" data-pos="top-right">Top Right</button>
+                    <button class="seg-btn" data-pos="bottom-left">Bottom Left</button>
+                    <button class="seg-btn" data-pos="bottom-right">Bottom Right</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="row-between">
+                    <label class="label">MAP SIZE</label>
+                    <span id="size-val" class="mono">196px</span>
+                </div>
+                <input id="size-range" type="range" min="150" max="280" step="2" value="196" />
+            </div>
+
+            <div class="section toggles">
+                <label class="toggle"><input id="chk-visible" type="checkbox" checked /> Visible</label>
+                <label class="toggle"><input id="chk-rotate" type="checkbox" checked /> Rotate with Heading</label>
+                <label class="toggle"><input id="chk-compass" type="checkbox" checked /> Compass Strip</label>
+                <label class="toggle"><input id="chk-coords" type="checkbox" checked /> Coordinates</label>
+                <label class="toggle"><input id="chk-blips" type="checkbox" checked /> World Blips</label>
+                <label class="toggle"><input id="chk-players" type="checkbox" checked /> Nearby Players</label>
+            </div>
+
+            <div class="section">
+                <label class="label">CUSTOM WAYPOINTS</label>
+                <div class="wp-add-row">
+                    <input id="wp-label" class="text-input" type="text" placeholder="Label (optional)" />
+                    <button id="btn-wp-here" class="btn primary">PIN HERE</button>
+                    <button id="btn-wp-clear" class="btn">CLEAR</button>
+                </div>
+                <div id="wp-list" class="wp-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
