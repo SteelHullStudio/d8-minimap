@@ -44,10 +44,10 @@ html, body {
     z-index: 5;
 }
 
-.pos-top-left { top: 16px; left: 16px; }
+.pos-top-left { top: 40px; left: 16px; }   /* room for the Day8 mark above it */
 .pos-top-right { top: 16px; right: 16px; }
-.pos-bottom-left { bottom: 16px; left: 16px; }
-.pos-bottom-right { bottom: 16px; right: 16px; }
+.pos-bottom-left { bottom: 40px; left: 16px; }
+.pos-bottom-right { bottom: 40px; right: 16px; }
 
 .compass-strip,
 .coords-strip {

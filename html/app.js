@@ -38,7 +38,7 @@
         prefs: {
             visible: true,
             shape: 'square',
-            position: 'bottom-left',
+            position: 'top-left',
             rotate: true,
             size: 196,
             showCompass: true,
@@ -73,7 +73,7 @@
     function applyPrefsToDom() {
         const p = state.prefs;
         hudEl.classList.toggle('hidden', !p.visible);
-        hudEl.className = 'hud pos-' + (p.position || 'bottom-left') + (p.visible ? '' : ' hidden');
+        hudEl.className = 'hud pos-' + (p.position || 'top-left') + (p.visible ? '' : ' hidden');
         frameEl.classList.toggle('round', p.shape === 'round');
         compassEl.classList.toggle('hidden', !p.showCompass);
         coordsEl.classList.toggle('hidden', !p.showCoords);

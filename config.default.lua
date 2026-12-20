@@ -9,7 +9,8 @@ Config = {
     DefaultShape = 'square',
 
     -- Default corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-    DefaultPosition = 'bottom-left',
+    -- top-left is the free corner of the game's own HUD (its stat bars and buffs fill the bottom left).
+    DefaultPosition = 'top-left',
 
     -- Default rotation mode: true = player-rotating (heading up), false = north-up.
     DefaultRotate = true,

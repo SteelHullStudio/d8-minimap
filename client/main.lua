@@ -13,7 +13,7 @@ local zoomIdx = 2
 local prefs = {
     visible = not (Config and Config.VisibleByDefault == false),
     shape = (Config and Config.DefaultShape) or 'square',
-    position = (Config and Config.DefaultPosition) or 'bottom-left',
+    position = (Config and Config.DefaultPosition) or 'top-left',
     rotate = not (Config and Config.DefaultRotate == false),
     size = (Config and Config.DefaultSize) or 196,
     showCompass = true,
