@@ -22,6 +22,94 @@ local prefs = {
     showPlayers = true,
 }
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- Memory: what this player chose, kept on their own PC with Day8Core's client storage (SetResourceKvp in client
+-- scripts, Day8Core 0.7.217 and newer). On an older Day8Core nothing is kept and the defaults apply, as before. A kept
+-- value that is broken or from an older version never breaks anything: check() cleans it, or the default is used.
+-- save() writes only when the value differs from what was kept, so it can be called on every change.
+-- The same block is in d8-map, d8-minimap, d8-radar and d8-radio.
+-- ---------------------------------------------------------------------------------------------------------------
+local Memory = {}
+do
+    local set, get = rawget(_G, 'SetResourceKvp'), rawget(_G, 'GetResourceKvp')
+    Memory.available = type(set) == 'function' and type(get) == 'function'
+    local kept = {}
+    local function encode(v, depth)
+        depth = depth or 0
+        if type(v) == 'table' and depth < 8 then
+            local keys = {}
+            for k in pairs(v) do keys[#keys + 1] = k end
+            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+            local parts = {}
+            for _, k in ipairs(keys) do parts[#parts + 1] = tostring(k) .. '=' .. encode(v[k], depth + 1) end
+            return '{' .. table.concat(parts, ',') .. '}'
+        end
+        return type(v) .. ':' .. tostring(v)
+    end
+    -- The kept value of key, cleaned by check(value) (returns the value to use, or nil), else fallback.
+    -- place: nil for every server, 'server' for the server the player is on now.
+    function Memory.load(key, check, fallback, place)
+        local value = fallback
+        if Memory.available then
+            local ok, v = pcall(get, key, place)
+            if ok and v ~= nil then
+                local fine, clean = pcall(check, v)
+                if fine and clean ~= nil then value = clean end
+            end
+        end
+        kept[(place or '') .. '|' .. key] = encode(value)
+        return value
+    end
+    -- Keeps value under key when it changed. True when it was written.
+    function Memory.save(key, value, place)
+        if not Memory.available then return false end
+        local id, enc = (place or '') .. '|' .. key, encode(value)
+        if kept[id] == enc then return false end
+        kept[id] = enc
+        return (pcall(set, key, value, place))
+    end
+end
+
+-- A prefs table from the page or from memory: only known fields with sensible values change target.
+local function applyPrefs(target, data)
+    if type(data) ~= 'table' then return target end
+    if data.visible ~= nil then target.visible = data.visible == true end
+    if data.shape == 'square' or data.shape == 'round' then target.shape = data.shape end
+    if data.position == 'top-left' or data.position == 'top-right' or data.position == 'bottom-left' or data.position == 'bottom-right' then
+        target.position = data.position
+    end
+    if data.rotate ~= nil then target.rotate = data.rotate == true end
+    if tonumber(data.size) then target.size = math.max(150, math.min(280, math.floor(tonumber(data.size)))) end
+    if data.showCompass ~= nil then target.showCompass = data.showCompass == true end
+    if data.showCoords ~= nil then target.showCoords = data.showCoords == true end
+    if data.showBlips ~= nil then target.showBlips = data.showBlips == true end
+    if data.showPlayers ~= nil then target.showPlayers = data.showPlayers == true end
+    return target
+end
+
+-- The player's own minimap: its look (every server), its zoom (every server) and their waypoints (this server).
+local function copyPrefs(src) local t = {} for k, v in pairs(src) do t[k] = v end return t end
+prefs = Memory.load('prefs', function(v) if type(v) == 'table' then return applyPrefs(copyPrefs(prefs), v) end end, prefs)
+zoomIdx = Memory.load('zoom', function(v) v = tonumber(v) if v and ZOOMS[math.floor(v)] then return math.floor(v) end end, zoomIdx)
+waypoints = Memory.load('waypoints', function(v)
+    if type(v) ~= 'table' then return nil end
+    local list = {}
+    for _, w in ipairs(v) do
+        if type(w) == 'table' and tonumber(w.x) and tonumber(w.z) and #list < 50 then
+            list[#list + 1] = { id = #list + 1, x = math.floor(tonumber(w.x)), z = math.floor(tonumber(w.z)),
+                label = type(w.label) == 'string' and w.label:sub(1, 24) or ('WP ' .. tostring(#list + 1)) }
+        end
+    end
+    return list
+end, waypoints, 'server')
+nextWaypointId = #waypoints + 1
+
+local function remember()
+    Memory.save('prefs', prefs)
+    Memory.save('zoom', zoomIdx)
+    Memory.save('waypoints', waypoints, 'server')
+end
+
 local function safeGetVoxels(radius)
     local fn = rawget(_G, 'GetRadarVoxels')
     if type(fn) ~= 'function' then
@@ -56,6 +144,7 @@ local function safeGetBlips()
 end
 
 local function pushSettings()
+    remember()
     SendNUIMessage({
         type = 'minimapSettings',
         prefs = prefs,
@@ -108,19 +197,7 @@ RegisterNUICallback('closeDrawer', function(_, cb)
 end)
 
 RegisterNUICallback('updatePrefs', function(data, cb)
-    if type(data) == 'table' then
-        if data.visible ~= nil then prefs.visible = data.visible == true end
-        if data.shape == 'square' or data.shape == 'round' then prefs.shape = data.shape end
-        if data.position == 'top-left' or data.position == 'top-right' or data.position == 'bottom-left' or data.position == 'bottom-right' then
-            prefs.position = data.position
-        end
-        if data.rotate ~= nil then prefs.rotate = data.rotate == true end
-        if data.size ~= nil then prefs.size = math.max(150, math.min(280, math.floor(tonumber(data.size) or 196))) end
-        if data.showCompass ~= nil then prefs.showCompass = data.showCompass == true end
-        if data.showCoords ~= nil then prefs.showCoords = data.showCoords == true end
-        if data.showBlips ~= nil then prefs.showBlips = data.showBlips == true end
-        if data.showPlayers ~= nil then prefs.showPlayers = data.showPlayers == true end
-    end
+    applyPrefs(prefs, data)
     pushSettings()
     cb({ ok = true })
 end)
