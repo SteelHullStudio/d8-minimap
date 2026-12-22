@@ -38,14 +38,21 @@ local function safeGetVoxels(radius)
     return nil
 end
 
+-- The server's blips this player sees (AddBlip on the server), from Day8Core's GetMapBlips: { id, label, icon, x, y,
+-- z, color = { r, g, b } }. Read at most once a second; the map draws every tick.
+local blipCache, blipCacheAt = {}, nil
 local function safeGetBlips()
-    local fn = rawget(_G, 'GetBlips')
-    if type(fn) ~= 'function' then return {} end
+    local now = GetGameTimer()
+    if blipCacheAt and now - blipCacheAt < 1000 then return blipCache end
+    blipCacheAt = now
+    local fn = rawget(_G, 'GetMapBlips')
+    blipCache = {}
+    if type(fn) ~= 'function' then return blipCache end
     local ok, blips = pcall(fn)
     if ok and type(blips) == 'table' then
-        return blips
+        blipCache = blips
     end
-    return {}
+    return blipCache
 end
 
 local function pushSettings()

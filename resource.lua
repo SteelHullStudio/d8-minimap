@@ -1,5 +1,5 @@
 name 'd8-minimap'
-version '0.1.3'
+version '0.1.4'
 author 'Steel Hull Studio'
 description 'Configurable DAY8 Minimal Dark HTML5 Canvas HUD minimap with voxel terrain footprint, blips, teammates, waypoints, and compass.'
 min_core_version '0.7.156'
@@ -12,6 +12,7 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/colors.js',
 }
 
 server_scripts {

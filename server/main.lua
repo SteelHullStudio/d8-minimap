@@ -1,10 +1,13 @@
 -- d8-minimap server controller: broadcasts nearby player positions for teammate/player blips.
 
+-- GetPlayer's position; nil before the player has spawned (entityId -1, position all zero), so nobody shows up at
+-- the middle of the map while loading in. (Servers have no GetEntityCoords: the position comes from GetPlayer only.)
 local function getPlayerPos(source)
     local p = GetPlayer(source)
-    if p and p.position then return p.position end
-    if p and p.entityId then return GetEntityCoords(p.entityId) end
-    return nil
+    if not p or type(p.position) ~= 'table' or (tonumber(p.entityId) or -1) < 0 then return nil end
+    local pos = p.position
+    if (pos.x or 0) == 0 and (pos.y or 0) == 0 and (pos.z or 0) == 0 then return nil end
+    return pos
 end
 
 local function buildNearbyList(targetSrc, allPositions, maxRadius)

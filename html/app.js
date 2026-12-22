@@ -122,25 +122,9 @@
         });
     }
 
-    function cellColor(val) {
-        if (!val) return null;
-        if (typeof val === 'string') {
-            const v = val.toLowerCase();
-            if (v === 'w' || v === 'wall' || v === 'solid') return '#3b322b';
-            if (v === 'd' || v === 'door') return '#e3561a';
-            if (v === 'c' || v === 'container') return '#8fcf3c';
-            if (v === 'water') return '#2c4c63';
-            return '#26201b';
-        }
-        if (typeof val === 'number') {
-            if (val === 1) return '#3b322b';       // wall / solid
-            if (val === 2) return '#e3561a';       // door
-            if (val === 3) return '#8fcf3c';       // container
-            if (val === 4) return '#2c4c63';       // water
-            return '#26201b';
-        }
-        return '#3b322b';
-    }
+    // colors.js: GetRadarVoxels cells (3 water, 4 foliage, 5 container) and GetMapBlips colours
+    const cellColor = window.D8MinimapColors.voxelColor;
+    const blipColor = window.D8MinimapColors.blipColor;
 
     function worldToMap(wx, wz, cx, cz, scale, radRot, half) {
         const dx = wx - cx;
@@ -243,7 +227,7 @@
                 const bz = b.z !== undefined ? b.z : (b.pos && b.pos.z);
                 if (bx === undefined || bz === undefined) return;
                 const pt = worldToMap(bx, bz, state.x, state.z, scale, rotRad, half);
-                ctx.fillStyle = b.color || '#f5ebe2';
+                ctx.fillStyle = blipColor(b.color, '#f5ebe2');
                 ctx.fillRect(pt.px - 3, pt.py - 3, 6, 6);
             });
         }
