@@ -104,10 +104,23 @@ waypoints = Memory.load('waypoints', function(v)
 end, waypoints, 'server')
 nextWaypointId = #waypoints + 1
 
+-- What the player chose themselves. Only this is kept: what another resource does through an export (hide the minimap
+-- for a cutscene, add or clear waypoints for a tour) counts for this session only and never overwrites the player's own.
+local own = { prefs = copyPrefs(prefs), waypoints = {} }
+for _, w in ipairs(waypoints) do own.waypoints[#own.waypoints + 1] = w end
+
+-- The player changed prefs (keys, the settings page, /minimap): what now differs from what is shown is their choice.
+local function playerChanged(data)
+    local wanted = applyPrefs(copyPrefs(prefs), data)
+    for k, v in pairs(wanted) do
+        if v ~= prefs[k] then prefs[k] = v; own.prefs[k] = v end
+    end
+end
+
 local function remember()
-    Memory.save('prefs', prefs)
+    Memory.save('prefs', own.prefs)
     Memory.save('zoom', zoomIdx)
-    Memory.save('waypoints', waypoints, 'server')
+    Memory.save('waypoints', own.waypoints, 'server')
 end
 
 local function safeGetVoxels(radius)
@@ -173,14 +186,24 @@ AddEventHandler('onClientResourceStop', function(name)
     end
 end)
 
-local function addWaypoint(x, z, label)
+-- byScript: added through the export, shown this session but not kept.
+local function addWaypoint(x, z, label, byScript)
     nextWaypointId = nextWaypointId + 1
-    waypoints[#waypoints + 1] = {
+    local wp = {
         id = nextWaypointId,
         x = math.floor(tonumber(x) or 0),
         z = math.floor(tonumber(z) or 0),
         label = (type(label) == 'string' and label ~= '') and label:sub(1, 24) or ('WP ' .. tostring(#waypoints + 1)),
     }
+    waypoints[#waypoints + 1] = wp
+    if not byScript then own.waypoints[#own.waypoints + 1] = wp end
+    pushSettings()
+end
+
+-- The player clears their waypoints: the ones shown and the kept ones.
+local function playerClearWaypoints()
+    waypoints = {}
+    own.waypoints = {}
     pushSettings()
 end
 
@@ -197,7 +220,7 @@ RegisterNUICallback('closeDrawer', function(_, cb)
 end)
 
 RegisterNUICallback('updatePrefs', function(data, cb)
-    applyPrefs(prefs, data)
+    playerChanged(data)
     pushSettings()
     cb({ ok = true })
 end)
@@ -221,9 +244,11 @@ end)
 RegisterNUICallback('removeWaypoint', function(data, cb)
     local id = data and tonumber(data.id)
     if id then
-        for i = #waypoints, 1, -1 do
-            if waypoints[i].id == id then
-                table.remove(waypoints, i)
+        for _, list in ipairs({ waypoints, own.waypoints }) do
+            for i = #list, 1, -1 do
+                if list[i].id == id then
+                    table.remove(list, i)
+                end
             end
         end
         pushSettings()
@@ -232,8 +257,7 @@ RegisterNUICallback('removeWaypoint', function(data, cb)
 end)
 
 RegisterNUICallback('clearWaypoints', function(_, cb)
-    waypoints = {}
-    pushSettings()
+    playerClearWaypoints()
     cb({ ok = true })
 end)
 
@@ -241,7 +265,7 @@ end)
 RegisterCommand('minimap', function(_, args)
     local sub = args and args[1] and args[1]:lower()
     if sub == 'toggle' then
-        prefs.visible = not prefs.visible
+        playerChanged({ visible = not prefs.visible })
         pushSettings()
         return
     end
@@ -252,8 +276,7 @@ RegisterCommand('waypoint', function(_, args)
     local ped = PlayerPedId()
     local c = ped and GetEntityCoords(ped)
     if args and args[1] == 'clear' then
-        waypoints = {}
-        pushSettings()
+        playerClearWaypoints()
         return
     end
     local wx = args and tonumber(args[1])
@@ -267,7 +290,7 @@ end, false)
 
 RegisterCommand('+d8_minimap_toggle', function()
     if IsNuiFocused() then return end
-    prefs.visible = not prefs.visible
+    playerChanged({ visible = not prefs.visible })
     pushSettings()
 end, false)
 
@@ -328,13 +351,14 @@ CreateThread(function()
     end
 end)
 
+-- Exports change the minimap for this session only; the player's own choices stay kept (see own above).
 exports('SetMinimapVisible', function(visible)
     prefs.visible = visible == true
     pushSettings()
 end)
 
 exports('AddWaypoint', function(x, z, label)
-    addWaypoint(x, z, label)
+    addWaypoint(x, z, label, true)
 end)
 
 exports('ClearWaypoints', function()
