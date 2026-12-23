@@ -344,8 +344,50 @@ local function signature(list)
     return table.concat(parts, ';')
 end
 
+-- What changed around the player since the last look (Day8Core 0.7.232): the table for the page, or nil when there is
+-- nothing new. whole: everything, for a page that has nothing yet. Without this native the whole area is read and
+-- compared on every look (GetRadarVoxels), as before.
+local radarChanges = rawget(_G, 'GetRadarChanges')
+if type(radarChanges) ~= 'function' then radarChanges = nil end
+local wantWhole, changesSent = true, 0   -- changesSent goes along with every tick: the page sees that it missed one
+
+local function lookAround(radius, levels, whole)
+    whole = whole or wantWhole
+    local ok, d = pcall(radarChanges, radius, levels, whole)
+    if not ok or type(d) ~= 'table' then
+        if whole then wantWhole = true end
+        return nil
+    end
+    if d.full then wantWhole = false end
+    return d
+end
+
+-- What of the changes the page has to know. The minimap draws no entities, so one that moved is no news.
+local shown = {}
+local function news(d)
+    if not d then return nil end
+    if not d.full and not d.changes and d.cx == shown.cx and d.cy == shown.cy and d.cz == shown.cz then return nil end
+    shown.cx, shown.cy, shown.cz = d.cx, d.cy, d.cz
+    d.entities = nil
+    changesSent = changesSent + 1
+    return d
+end
+
 local lastTick = nil   -- what the page was sent last: x, y, z, heading, zoom, voxels, blips/players/waypoints signatures
 local VOXEL_REFRESH_MS, KEYFRAME_MS = 2000, 10000
+
+-- The page is there (it may open later than this script starts): the settings now, everything else with the next tick.
+RegisterNUICallback('ready', function(_, cb)
+    cb({ ok = true })
+    pushSettings()
+    lastTick = nil
+end)
+
+-- The page missed a message.
+RegisterNUICallback('blocks', function(_, cb)
+    cb({ ok = true })
+    wantWhole = true
+end)
 
 RegisterNetEvent('d8-minimap:players', function(list)
     if type(list) == 'table' then
@@ -385,9 +427,14 @@ CreateThread(function()
                 -- The terrain grid: read every 2nd tick at most, and only after a step into another block or 2 s.
                 local cell = math.floor(msg.x) .. ',' .. math.floor(msg.y) .. ',' .. math.floor(msg.z)
                 local voxels = nil
-                if full or (frameCounter % 2 == 1 and (cell ~= voxelCell or now - voxelAt >= VOXEL_REFRESH_MS)) then
+                if full or (radarChanges and wantWhole) or (frameCounter % 2 == 1 and (cell ~= voxelCell or now - voxelAt >= VOXEL_REFRESH_MS)) then
                     voxelAt, voxelCell = now, cell
-                    voxels = safeGetVoxels(voxelRadius)
+                    if radarChanges then
+                        msg.blocks = news(lookAround(voxelRadius, 1, full))
+                        changed = changed or msg.blocks ~= nil
+                    else
+                        voxels = safeGetVoxels(voxelRadius)
+                    end
                 end
                 if voxels and (full or not sameVoxels(voxels, lastTick.voxels)) then
                     msg.voxels = voxels
@@ -408,6 +455,7 @@ CreateThread(function()
                 if full or waySig ~= lastTick.waySig then msg.waypoints = waypoints; changed = true end
 
                 if changed then
+                    if radarChanges then msg.number = changesSent end
                     SendNUIMessage(msg)
                     lastTick = {
                         at = full and now or lastTick.at, x = msg.x, y = msg.y, z = msg.z, heading = msg.heading, zoom = msg.zoom,

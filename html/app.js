@@ -65,6 +65,9 @@
         }).catch(() => {});
     }
 
+    // blocks.js: the blocks around the player, from what changed
+    const blocks = window.Day8Blocks.create(() => postNui('blocks'));
+
     function headingToDir(deg) {
         const norm = ((deg % 360) + 360) % 360;
         return DIRS[Math.round(norm / 45) % 8];
@@ -360,7 +363,9 @@
             state.z = Number(msg.z) || 0;
             state.heading = Number(msg.heading) || 0;
             if (msg.zoom) state.zoom = Number(msg.zoom) || 1.0;
-            if (msg.voxels) state.voxels = msg.voxels;
+            if (msg.blocks) state.voxels = blocks.take(msg.blocks, msg.number) || state.voxels;
+            else blocks.check(msg.number);
+            if (msg.voxels) state.voxels = msg.voxels;   // Day8Core before 0.7.232
             if (Array.isArray(msg.blips)) state.blips = msg.blips;
             if (Array.isArray(msg.players)) state.players = msg.players;
             if (Array.isArray(msg.waypoints)) state.waypoints = msg.waypoints;
@@ -376,4 +381,5 @@
             drawMap();
         }
     });
+    postNui('ready');
 })();
