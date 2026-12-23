@@ -156,7 +156,11 @@ local function safeGetBlips()
     return blipCache
 end
 
+-- Goes up with every change of the settings, the zoom or the waypoints: the loop below sees by it that there is something to do.
+local settingsCount = 0
+
 local function pushSettings()
+    settingsCount = settingsCount + 1
     remember()
     SendNUIMessage({
         type = 'minimapSettings',
@@ -395,6 +399,17 @@ RegisterNetEvent('d8-minimap:players', function(list)
     end
 end)
 
+-- Standing still is what a player does most: then a look ends here, before anything is made or compared. Every list has
+-- its own sign that it may have changed: the blips are due once a second, the players come as a new table, the
+-- waypoints and the zoom count in settingsCount.
+local function nothingNew(pos, heading, now, players)
+    local last = lastTick
+    if not last or wantWhole and radarChanges or last.count ~= settingsCount or last.near ~= players
+        or now - last.at >= KEYFRAME_MS or (prefs.showBlips and (not blipCacheAt or now - blipCacheAt >= 1000)) then return false end
+    local dx, dy, dz, turn = pos.x - last.x, pos.y - last.y, pos.z - last.z, heading - last.heading
+    return dx < 0.05 and dx > -0.05 and dz < 0.05 and dz > -0.05 and dy < 0.2 and dy > -0.2 and turn < 0.5 and turn > -0.5
+end
+
 CreateThread(function()
     Wait(800)
     pushSettings()
@@ -402,7 +417,8 @@ CreateThread(function()
 
     local voxelRadius = (Config and Config.VoxelRadius) or 22
     local frameCounter = 0
-    local voxelAt, voxelCell = 0, nil
+    local voxelAt, voxelCell, behind = 0, nil, false   -- behind: another block, and its terrain not read yet
+    local waySig, wayCount = '', -1
 
     while true do
         local interval = math.max(100, (Config and Config.RefreshIntervalMs) or 200)
@@ -415,8 +431,8 @@ CreateThread(function()
             local pos = ped and GetEntityCoords(ped)
             local heading = (ped and GetEntityHeading(ped)) or 0
 
-            if pos then
-                local now = GetGameTimer()
+            local now = GetGameTimer()
+            if pos and (behind or now - voxelAt >= VOXEL_REFRESH_MS or not nothingNew(pos, heading, now, nearbyPlayers)) then
                 local full = lastTick == nil or now - (lastTick.at or 0) >= KEYFRAME_MS
                 frameCounter = frameCounter + 1
                 local msg = { type = 'minimapTick', x = pos.x or 0, y = pos.y or 0, z = pos.z or 0, heading = heading, zoom = ZOOMS[zoomIdx] }
@@ -436,6 +452,7 @@ CreateThread(function()
                         voxels = safeGetVoxels(voxelRadius)
                     end
                 end
+                behind = cell ~= voxelCell
                 if voxels and (full or not sameVoxels(voxels, lastTick.voxels)) then
                     msg.voxels = voxels
                     changed = true
@@ -449,7 +466,7 @@ CreateThread(function()
                 -- players come with the server's message); only a new table is compared.
                 local blipSig = (lastTick and blips == lastTick.blips) and lastTick.blipSig or signature(blips)
                 local playerSig = (lastTick and players == lastTick.players) and lastTick.playerSig or signature(players)
-                local waySig = signature(waypoints)
+                if wayCount ~= settingsCount then waySig, wayCount = signature(waypoints), settingsCount end
                 if full or blipSig ~= lastTick.blipSig then msg.blips = blips; changed = true end
                 if full or playerSig ~= lastTick.playerSig then msg.players = players; changed = true end
                 if full or waySig ~= lastTick.waySig then msg.waypoints = waypoints; changed = true end
@@ -463,6 +480,7 @@ CreateThread(function()
                         blips = blips, players = players,
                     }
                 end
+                lastTick.blips, lastTick.players, lastTick.near, lastTick.count = blips, players, nearbyPlayers, settingsCount
             end
         end
     end
