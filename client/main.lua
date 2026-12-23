@@ -207,12 +207,6 @@ local function playerClearWaypoints()
     pushSettings()
 end
 
-RegisterNetEvent('d8-minimap:players', function(list)
-    if type(list) == 'table' then
-        nearbyPlayers = list
-    end
-end)
-
 -- NUI Callbacks
 RegisterNUICallback('closeDrawer', function(_, cb)
     setSettingsDrawer(false)
@@ -310,7 +304,55 @@ RegisterKeyMapping('+d8_minimap_toggle', 'Toggle minimap visibility', 'keyboard'
 RegisterKeyMapping('+d8_minimap_zoomin', 'Minimap zoom in', 'keyboard', (Config and Config.ZoomInKey) or 'EQUALS')
 RegisterKeyMapping('+d8_minimap_zoomout', 'Minimap zoom out', 'keyboard', (Config and Config.ZoomOutKey) or 'MINUS')
 
--- Main HUD sampling loop
+-- Main HUD sampling loop. The page keeps what it was sent last, so a tick carries only what changed: nothing at all
+-- while the player stands still, the terrain grid only when it is different, the blips, players and waypoints only
+-- when they changed. Every 10 s everything is sent again, in case the page was reloaded.
+local function sameVoxels(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+    if a.cx ~= b.cx or a.cy ~= b.cy or a.cz ~= b.cz or a.size ~= b.size then return false end
+    local la, lb = a.levels or {}, b.levels or {}
+    if #la ~= #lb then return false end
+    for l = 1, #la do
+        local ga, gb = la[l], lb[l]
+        if type(ga) ~= 'table' or type(gb) ~= 'table' or #ga ~= #gb then return false end
+        for i = 1, #ga do if ga[i] ~= gb[i] then return false end end
+    end
+    local ea, eb = a.entities or {}, b.entities or {}
+    if #ea ~= #eb then return false end
+    for i = 1, #ea do
+        local x, y = ea[i], eb[i]
+        if type(x) ~= 'table' or type(y) ~= 'table' or x.id ~= y.id or x.type ~= y.type
+            or math.floor((x.x or 0) * 2) ~= math.floor((y.x or 0) * 2) or math.floor((x.z or 0) * 2) ~= math.floor((y.z or 0) * 2)
+            or math.floor((x.yaw or 0) / 5) ~= math.floor((y.yaw or 0) / 5) then return false end
+    end
+    return true
+end
+
+-- A short text that changes when a list of blips, players or waypoints changes (what the page draws of them).
+local function signature(list)
+    if type(list) ~= 'table' then return '' end
+    local parts = {}
+    for i, e in ipairs(list) do
+        if type(e) == 'table' then
+            local c = type(e.color) == 'table' and table.concat({ tostring(e.color[1]), tostring(e.color[2]), tostring(e.color[3]) }, ',') or ''
+            parts[i] = table.concat({ tostring(e.id), tostring(e.label or e.name), tostring(e.icon), c,
+                ('%.1f'):format(tonumber(e.x) or 0), ('%.1f'):format(tonumber(e.z) or 0) }, '|')
+        else
+            parts[i] = tostring(e)
+        end
+    end
+    return table.concat(parts, ';')
+end
+
+local lastTick = nil   -- what the page was sent last: x, y, z, heading, zoom, voxels, blips/players/waypoints signatures
+local VOXEL_REFRESH_MS, KEYFRAME_MS = 2000, 10000
+
+RegisterNetEvent('d8-minimap:players', function(list)
+    if type(list) == 'table' then
+        nearbyPlayers = list
+    end
+end)
+
 CreateThread(function()
     Wait(800)
     pushSettings()
@@ -318,34 +360,56 @@ CreateThread(function()
 
     local voxelRadius = (Config and Config.VoxelRadius) or 22
     local frameCounter = 0
+    local voxelAt, voxelCell = 0, nil
 
     while true do
         local interval = math.max(100, (Config and Config.RefreshIntervalMs) or 200)
         Wait(interval)
 
-        if prefs.visible then
+        if not prefs.visible then
+            lastTick = nil   -- shown again: send everything
+        else
             local ped = PlayerPedId()
             local pos = ped and GetEntityCoords(ped)
             local heading = (ped and GetEntityHeading(ped)) or 0
 
             if pos then
+                local now = GetGameTimer()
+                local full = lastTick == nil or now - (lastTick.at or 0) >= KEYFRAME_MS
                 frameCounter = frameCounter + 1
-                -- Sample voxel grid every 2nd tick to keep CPU usage ultra-low.
-                local voxels = (frameCounter % 2 == 1) and safeGetVoxels(voxelRadius) or nil
-                local blips = prefs.showBlips and safeGetBlips() or {}
+                local msg = { type = 'minimapTick', x = pos.x or 0, y = pos.y or 0, z = pos.z or 0, heading = heading, zoom = ZOOMS[zoomIdx] }
+                local changed = full
+                    or math.abs(msg.x - lastTick.x) >= 0.05 or math.abs(msg.z - lastTick.z) >= 0.05 or math.abs(msg.y - lastTick.y) >= 0.2
+                    or math.abs(((msg.heading - lastTick.heading + 540) % 360) - 180) >= 0.5 or msg.zoom ~= lastTick.zoom
 
-                SendNUIMessage({
-                    type = 'minimapTick',
-                    x = pos.x or 0,
-                    y = pos.y or 0,
-                    z = pos.z or 0,
-                    heading = heading,
-                    zoom = ZOOMS[zoomIdx],
-                    voxels = voxels,
-                    blips = blips,
-                    players = prefs.showPlayers and nearbyPlayers or {},
-                    waypoints = waypoints,
-                })
+                -- The terrain grid: read every 2nd tick at most, and only after a step into another block or 2 s.
+                local cell = math.floor(msg.x) .. ',' .. math.floor(msg.y) .. ',' .. math.floor(msg.z)
+                local voxels = nil
+                if full or (frameCounter % 2 == 1 and (cell ~= voxelCell or now - voxelAt >= VOXEL_REFRESH_MS)) then
+                    voxelAt, voxelCell = now, cell
+                    voxels = safeGetVoxels(voxelRadius)
+                end
+                if voxels and (full or not sameVoxels(voxels, lastTick.voxels)) then
+                    msg.voxels = voxels
+                    changed = true
+                elseif voxels == nil and lastTick then
+                    voxels = lastTick.voxels
+                end
+
+                local blips = prefs.showBlips and safeGetBlips() or {}
+                local players = prefs.showPlayers and nearbyPlayers or {}
+                local blipSig, playerSig, waySig = signature(blips), signature(players), signature(waypoints)
+                if full or blipSig ~= lastTick.blipSig then msg.blips = blips; changed = true end
+                if full or playerSig ~= lastTick.playerSig then msg.players = players; changed = true end
+                if full or waySig ~= lastTick.waySig then msg.waypoints = waypoints; changed = true end
+
+                if changed then
+                    SendNUIMessage(msg)
+                    lastTick = {
+                        at = full and now or lastTick.at, x = msg.x, y = msg.y, z = msg.z, heading = msg.heading, zoom = msg.zoom,
+                        voxels = msg.voxels or voxels or (lastTick and lastTick.voxels), blipSig = blipSig, playerSig = playerSig, waySig = waySig,
+                    }
+                end
             end
         end
     end

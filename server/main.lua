@@ -32,6 +32,14 @@ local function buildNearbyList(targetSrc, allPositions, maxRadius)
     return out
 end
 
+-- What each player was sent last (see the broadcast below).
+local lastSent = {}
+local function listSignature(list)
+    local parts = {}
+    for i, e in ipairs(list) do parts[i] = tostring(e.id) .. '|' .. tostring(e.name) .. '|' .. tostring(e.x) .. '|' .. tostring(e.z) end
+    return table.concat(parts, ';')
+end
+
 -- Allow clients to request an immediate nearby-player refresh (net-guarded).
 RegisterNetEvent('d8-minimap:requestPlayers', {
     rate = 2,
@@ -53,7 +61,9 @@ RegisterNetEvent('d8-minimap:requestPlayers', {
             }
         end
     end
-    TriggerClientEvent('d8-minimap:players', source, buildNearbyList(source, allPos, maxRadius))
+    local list = buildNearbyList(source, allPos, maxRadius)
+    lastSent[source] = listSignature(list)
+    TriggerClientEvent('d8-minimap:players', source, list)
 end)
 
 -- Periodic lightweight player position broadcast.
@@ -78,10 +88,20 @@ CreateThread(function()
                 end
                 for _, src in ipairs(players) do
                     if allPos[src] then
-                        TriggerClientEvent('d8-minimap:players', src, buildNearbyList(src, allPos, maxRadius))
+                        -- Only a list that changed goes out: nobody near (or the same people standing still) costs nothing.
+                        local list = buildNearbyList(src, allPos, maxRadius)
+                        local sig = listSignature(list)
+                        if lastSent[src] ~= sig then
+                            lastSent[src] = sig
+                            TriggerClientEvent('d8-minimap:players', src, list)
+                        end
                     end
                 end
             end
         end
     end
+end)
+
+AddEventHandler('playerDropped', function()
+    lastSent[source] = nil
 end)
