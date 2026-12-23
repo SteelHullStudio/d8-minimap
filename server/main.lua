@@ -32,12 +32,15 @@ local function buildNearbyList(targetSrc, allPositions, maxRadius)
     return out
 end
 
--- What each player was sent last (see the broadcast below).
+-- What each player was sent last (see the broadcast below), and whether a new list is the same.
 local lastSent = {}
-local function listSignature(list)
-    local parts = {}
-    for i, e in ipairs(list) do parts[i] = tostring(e.id) .. '|' .. tostring(e.name) .. '|' .. tostring(e.x) .. '|' .. tostring(e.z) end
-    return table.concat(parts, ';')
+local function sameList(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' or #a ~= #b then return false end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if x.id ~= y.id or x.x ~= y.x or x.z ~= y.z or x.name ~= y.name then return false end
+    end
+    return true
 end
 
 -- Allow clients to request an immediate nearby-player refresh (net-guarded).
@@ -62,7 +65,7 @@ RegisterNetEvent('d8-minimap:requestPlayers', {
         end
     end
     local list = buildNearbyList(source, allPos, maxRadius)
-    lastSent[source] = listSignature(list)
+    lastSent[source] = list
     TriggerClientEvent('d8-minimap:players', source, list)
 end)
 
@@ -90,9 +93,8 @@ CreateThread(function()
                     if allPos[src] then
                         -- Only a list that changed goes out: nobody near (or the same people standing still) costs nothing.
                         local list = buildNearbyList(src, allPos, maxRadius)
-                        local sig = listSignature(list)
-                        if lastSent[src] ~= sig then
-                            lastSent[src] = sig
+                        if not sameList(list, lastSent[src]) then
+                            lastSent[src] = list
                             TriggerClientEvent('d8-minimap:players', src, list)
                         end
                     end

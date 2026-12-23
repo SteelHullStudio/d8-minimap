@@ -398,7 +398,11 @@ CreateThread(function()
 
                 local blips = prefs.showBlips and safeGetBlips() or {}
                 local players = prefs.showPlayers and nearbyPlayers or {}
-                local blipSig, playerSig, waySig = signature(blips), signature(players), signature(waypoints)
+                -- A list that is the same table as last time is unchanged (the blips are read once a second, the
+                -- players come with the server's message); only a new table is compared.
+                local blipSig = (lastTick and blips == lastTick.blips) and lastTick.blipSig or signature(blips)
+                local playerSig = (lastTick and players == lastTick.players) and lastTick.playerSig or signature(players)
+                local waySig = signature(waypoints)
                 if full or blipSig ~= lastTick.blipSig then msg.blips = blips; changed = true end
                 if full or playerSig ~= lastTick.playerSig then msg.players = players; changed = true end
                 if full or waySig ~= lastTick.waySig then msg.waypoints = waypoints; changed = true end
@@ -408,6 +412,7 @@ CreateThread(function()
                     lastTick = {
                         at = full and now or lastTick.at, x = msg.x, y = msg.y, z = msg.z, heading = msg.heading, zoom = msg.zoom,
                         voxels = msg.voxels or voxels or (lastTick and lastTick.voxels), blipSig = blipSig, playerSig = playerSig, waySig = waySig,
+                        blips = blips, players = players,
                     }
                 end
             end
