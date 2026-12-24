@@ -1,0 +1,24 @@
+{
+  "$schema": "https://day8.steelhullstudio.nl/schemas/day8-resource.schema.json",
+  "page": 13,
+  "name": "d8-minimap",
+  "summary": "Configurable HUD minimap with terrain footprint, blips, nearby players, waypoints and compass.",
+  "category": "ui",
+  "kind": "resource",
+  "tags": [
+    "minimap",
+    "map",
+    "hud",
+    "waypoints",
+    "compass"
+  ],
+  "version": "release",
+  "game_version": "3.5",
+  "description": "README.md",
+  "pictures": [],
+  "links": {
+    "nexus": "https://www.nexusmods.com/7daystodie/mods/14618",
+    "curseforge": "https://www.curseforge.com/sdtd/mods/day8-addons",
+    "github": "https://github.com/SteelHullStudio/d8-minimap"
+  }
+}
