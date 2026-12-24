@@ -399,88 +399,106 @@ RegisterNetEvent('d8-minimap:players', function(list)
     end
 end)
 
--- Standing still is what a player does most: then a look ends here, before anything is made or compared. Every list has
--- its own sign that it may have changed: the blips are due once a second, the players come as a new table, the
--- waypoints and the zoom count in settingsCount.
-local function nothingNew(pos, heading, now, players)
-    local last = lastTick
-    if not last or wantWhole and radarChanges or last.count ~= settingsCount or last.near ~= players
-        or now - last.at >= KEYFRAME_MS or (prefs.showBlips and (not blipCacheAt or now - blipCacheAt >= 1000)) then return false end
-    local dx, dy, dz, turn = pos.x - last.x, pos.y - last.y, pos.z - last.z, heading - last.heading
-    return dx < 0.05 and dx > -0.05 and dz < 0.05 and dz > -0.05 and dy < 0.2 and dy > -0.2 and turn < 0.5 and turn > -0.5
+-- Where the player is: x, y, z, heading, or false while the page has them there already, or nil without a player. With
+-- GetPlayerPlace that is one answer and nothing to compare; an older Day8 has only the two natives.
+local place = rawget(_G, 'GetPlayerPlace')
+-- Day8 gives the page the place itself (SetNuiPlace). The script then looks only half as often, for new blocks, blips,
+-- players and waypoints, and needs the place only to know when the player is in another block.
+local feed = place and radarChanges and rawget(_G, 'SetNuiPlace') or nil
+local function whereNow(last)
+    if place then return place(0.05, feed and 360 or 0.5, last == nil) end
+    local ped = PlayerPedId()
+    local pos = ped and GetEntityCoords(ped)
+    if not pos then return nil end
+    local x, y, z, heading = pos.x or 0, pos.y or 0, pos.z or 0, GetEntityHeading(ped) or 0
+    if last and math.abs(x - last.x) < 0.05 and math.abs(z - last.z) < 0.05 and math.abs(y - last.y) < 0.2
+        and math.abs(((heading - last.heading + 540) % 360) - 180) < 0.5 then return false end
+    return x, y, z, heading
 end
 
+-- Standing still is what a player does most: a look looks first and makes a message only when there is something to tell.
+-- Every list has its own sign that it may have changed: the blips are due once a second, the players come as a new table,
+-- the waypoints and the zoom count in settingsCount.
 CreateThread(function()
     Wait(800)
     pushSettings()
     TriggerServerEvent('d8-minimap:requestPlayers')
 
     local voxelRadius = (Config and Config.VoxelRadius) or 22
-    local frameCounter = 0
-    local voxelAt, voxelCell, behind = 0, nil, false   -- behind: another block, and its terrain not read yet
+    local interval = math.max(100, (Config and Config.RefreshIntervalMs) or 200)
+    local odd = false
+    local pause = feed and interval * 2 or interval
+    local voxelAt, stepped = 0, true   -- stepped: in another block than the terrain was read for
+    local cellX, cellY, cellZ = nil, nil, nil
     local waySig, wayCount = '', -1
+    local none = {}
 
     while true do
-        local interval = math.max(100, (Config and Config.RefreshIntervalMs) or 200)
-        Wait(interval)
+        Wait(pause)
 
         if not prefs.visible then
+            if feed and lastTick then feed(false) end
             lastTick = nil   -- shown again: send everything
         else
-            local ped = PlayerPedId()
-            local pos = ped and GetEntityCoords(ped)
-            local heading = (ped and GetEntityHeading(ped)) or 0
-
-            local now = GetGameTimer()
-            if pos and (behind or now - voxelAt >= VOXEL_REFRESH_MS or not nothingNew(pos, heading, now, nearbyPlayers)) then
-                local full = lastTick == nil or now - (lastTick.at or 0) >= KEYFRAME_MS
-                frameCounter = frameCounter + 1
-                local msg = { type = 'minimapTick', x = pos.x or 0, y = pos.y or 0, z = pos.z or 0, heading = heading, zoom = ZOOMS[zoomIdx] }
-                local changed = full
-                    or math.abs(msg.x - lastTick.x) >= 0.05 or math.abs(msg.z - lastTick.z) >= 0.05 or math.abs(msg.y - lastTick.y) >= 0.2
-                    or math.abs(((msg.heading - lastTick.heading + 540) % 360) - 180) >= 0.5 or msg.zoom ~= lastTick.zoom
+            local last = lastTick
+            local x, y, z, heading = whereNow(last)
+            if x ~= nil then
+                local moved = x ~= false
+                if moved then
+                    local cx, cy, cz = math.floor(x), math.floor(y), math.floor(z)
+                    if cx ~= cellX or cy ~= cellY or cz ~= cellZ then cellX, cellY, cellZ, stepped = cx, cy, cz, true end
+                else
+                    x, y, z, heading = last.x, last.y, last.z, last.heading
+                end
+                local now = GetGameTimer()
+                local full = last == nil or now - last.at >= KEYFRAME_MS
+                odd = feed ~= nil or not odd
+                if full and feed then feed(true, interval) end   -- one at once, for a page that has nothing yet
 
                 -- The terrain grid: read every 2nd tick at most, and only after a step into another block or 2 s.
-                local cell = math.floor(msg.x) .. ',' .. math.floor(msg.y) .. ',' .. math.floor(msg.z)
-                local voxels = nil
-                if full or (radarChanges and wantWhole) or (frameCounter % 2 == 1 and (cell ~= voxelCell or now - voxelAt >= VOXEL_REFRESH_MS)) then
-                    voxelAt, voxelCell = now, cell
-                    if radarChanges then
-                        msg.blocks = news(lookAround(voxelRadius, 1, full))
-                        changed = changed or msg.blocks ~= nil
-                    else
-                        voxels = safeGetVoxels(voxelRadius)
+                local blocks, voxels = nil, nil
+                if full or odd or (wantWhole and radarChanges) then
+                    if full or stepped or wantWhole and radarChanges or now - voxelAt >= VOXEL_REFRESH_MS then
+                        voxelAt, stepped = now, false
+                        if radarChanges then
+                            blocks = lookAround(voxelRadius, 1, full)
+                            if blocks then blocks = news(blocks) end
+                        else
+                            voxels = safeGetVoxels(voxelRadius)
+                            if voxels and not full and sameVoxels(voxels, last.voxels) then voxels = nil end
+                        end
                     end
                 end
-                behind = cell ~= voxelCell
-                if voxels and (full or not sameVoxels(voxels, lastTick.voxels)) then
-                    msg.voxels = voxels
-                    changed = true
-                elseif voxels == nil and lastTick then
-                    voxels = lastTick.voxels
-                end
 
-                local blips = prefs.showBlips and safeGetBlips() or {}
-                local players = prefs.showPlayers and nearbyPlayers or {}
                 -- A list that is the same table as last time is unchanged (the blips are read once a second, the
                 -- players come with the server's message); only a new table is compared.
-                local blipSig = (lastTick and blips == lastTick.blips) and lastTick.blipSig or signature(blips)
-                local playerSig = (lastTick and players == lastTick.players) and lastTick.playerSig or signature(players)
-                if wayCount ~= settingsCount then waySig, wayCount = signature(waypoints), settingsCount end
-                if full or blipSig ~= lastTick.blipSig then msg.blips = blips; changed = true end
-                if full or playerSig ~= lastTick.playerSig then msg.players = players; changed = true end
-                if full or waySig ~= lastTick.waySig then msg.waypoints = waypoints; changed = true end
-
-                if changed then
-                    if radarChanges then msg.number = changesSent end
-                    SendNUIMessage(msg)
-                    lastTick = {
-                        at = full and now or lastTick.at, x = msg.x, y = msg.y, z = msg.z, heading = msg.heading, zoom = msg.zoom,
-                        voxels = msg.voxels or voxels or (lastTick and lastTick.voxels), blipSig = blipSig, playerSig = playerSig, waySig = waySig,
-                        blips = blips, players = players,
-                    }
+                local blips = none
+                if prefs.showBlips then
+                    if not blipCacheAt or now - blipCacheAt >= 1000 then blips = safeGetBlips() else blips = blipCache end
                 end
-                lastTick.blips, lastTick.players, lastTick.near, lastTick.count = blips, players, nearbyPlayers, settingsCount
+                local players = prefs.showPlayers and nearbyPlayers or none
+                local blipSig, playerSig = last and last.blipSig, last and last.playerSig
+                if not last or blips ~= last.blips then blipSig = signature(blips) end
+                if not last or players ~= last.players then playerSig = signature(players) end
+                if wayCount ~= settingsCount then waySig, wayCount = signature(waypoints), settingsCount end
+                local zoom = ZOOMS[zoomIdx]
+
+                local newBlips, newPlayers = full or blipSig ~= last.blipSig, full or playerSig ~= last.playerSig
+                local newWays = full or waySig ~= last.waySig
+                if full or (moved and not feed) or blocks or voxels or newBlips or newPlayers or newWays or zoom ~= last.zoom then
+                    SendNUIMessage({
+                        type = 'minimapTick', x = not feed and x or nil, y = not feed and y or nil, z = not feed and z or nil,
+                        heading = not feed and heading or nil, zoom = zoom, blocks = blocks, voxels = voxels,
+                        blips = newBlips and blips or nil, players = newPlayers and players or nil, waypoints = newWays and waypoints or nil,
+                        number = radarChanges and changesSent or nil,
+                    })
+                    if not last then last = {} lastTick = last end
+                    if full then last.at = now end
+                    last.zoom, last.waySig = zoom, waySig
+                    if voxels then last.voxels = voxels end
+                end
+                last.x, last.y, last.z, last.heading = x, y, z, heading
+                last.blips, last.players, last.blipSig, last.playerSig = blips, players, blipSig, playerSig
             end
         end
     end

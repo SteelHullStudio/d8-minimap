@@ -357,11 +357,11 @@
             return;
         }
 
-        if (msg.type === 'minimapTick') {
-            state.x = Number(msg.x) || 0;
-            state.y = Number(msg.y) || 0;
-            state.z = Number(msg.z) || 0;
-            state.heading = Number(msg.heading) || 0;
+        if (msg.type === 'day8:place') {   // from Day8 itself (SetNuiPlace)
+            takePlace(msg);
+            drawNext();
+        } else if (msg.type === 'minimapTick') {
+            if (msg.x !== undefined) takePlace(msg);   // with SetNuiPlace the place does not come along
             if (msg.zoom) state.zoom = Number(msg.zoom) || 1.0;
             if (msg.blocks) state.voxels = blocks.take(msg.blocks, msg.number) || state.voxels;
             else blocks.check(msg.number);
@@ -370,16 +370,35 @@
             if (Array.isArray(msg.players)) state.players = msg.players;
             if (Array.isArray(msg.waypoints)) state.waypoints = msg.waypoints;
 
-            const normDeg = Math.round(((state.heading % 360) + 360) % 360);
-            compassDir.textContent = headingToDir(normDeg);
-            compassDeg.textContent = String(normDeg).padStart(3, '0') + '\u00B0';
-            zoomTag.textContent = state.zoom.toFixed(1) + 'x';
-
-            const ex = Math.round(state.x);
-            const nz = Math.round(state.z);
-            coordsText.textContent = `${Math.abs(ex)} ${ex >= 0 ? 'E' : 'W'}, ${Math.abs(nz)} ${nz >= 0 ? 'N' : 'S'}`;
-            drawMap();
+            if (msg.x === undefined) drawNext(); else showTick();
         }
     });
+
+    function takePlace(p) {
+        state.x = Number(p.x) || 0;
+        state.y = Number(p.y) || 0;
+        state.z = Number(p.z) || 0;
+        state.heading = Number(p.heading) || 0;
+    }
+
+    // The place and the blocks may come as two messages in one frame: one drawing for both.
+    let drawSoon = false;
+    function drawNext() {
+        if (drawSoon) return;
+        drawSoon = true;
+        requestAnimationFrame(() => { drawSoon = false; showTick(); });
+    }
+
+    function showTick() {
+        const normDeg = Math.round(((state.heading % 360) + 360) % 360);
+        compassDir.textContent = headingToDir(normDeg);
+        compassDeg.textContent = String(normDeg).padStart(3, '0') + '\u00B0';
+        zoomTag.textContent = state.zoom.toFixed(1) + 'x';
+
+        const ex = Math.round(state.x);
+        const nz = Math.round(state.z);
+        coordsText.textContent = `${Math.abs(ex)} ${ex >= 0 ? 'E' : 'W'}, ${Math.abs(nz)} ${nz >= 0 ? 'N' : 'S'}`;
+        drawMap();
+    }
     postNui('ready');
 })();
