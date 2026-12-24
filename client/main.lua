@@ -522,3 +522,20 @@ end)
 exports('OpenMinimapSettings', function()
     setSettingsDrawer(true)
 end)
+
+-- For films and showcases (d8-tour): SetSpotlight({ place = 'center' | 'lift' | 'frame', scale = 2,
+-- safe = { top = 0.12, bottom = 0.12, side = 0.04 }, by = 'd8-tour' }) shows this screen in the middle of the picture
+-- and larger (center), above the bottom of the safe frame (lift), or a full-screen page inside it (frame); the parts are
+-- of the screen. SetSpotlight(nil) puts it back. Nothing is saved, and it ends by itself when the resource `by` stops.
+local spotlightBy = nil
+exports('SetSpotlight', function(opts)
+    if type(opts) ~= 'table' then opts = nil end
+    spotlightBy = opts and opts.by or nil
+    SendNUIMessage({ type = 'spotlight', opts = opts or false })
+end)
+AddEventHandler('onClientResourceStop', function(name)
+    if spotlightBy ~= nil and name == spotlightBy then
+        spotlightBy = nil
+        SendNUIMessage({ type = 'spotlight', opts = false })
+    end
+end)
